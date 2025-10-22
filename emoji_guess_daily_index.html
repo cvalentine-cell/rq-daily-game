@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Emoji Guess Daily</title>
+  <style>
+    :root {
+      --bg: #0f172a; /* slate-900 */
+      --card: #111827; /* gray-900 */
+      --text: #e5e7eb; /* gray-200 */
+      --muted: #9ca3af; /* gray-400 */
+      --accent: #38bdf8; /* sky-400 */
+      --success: #22c55e; /* green-500 */
+      --danger: #ef4444; /* red-500 */
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 800px at 10% 10%, #111827, #0b1023 70%), var(--bg);
+      color: var(--text); display: grid; place-items: center; padding: 24px;
+    }
+    .app { width: 100%; max-width: 640px; }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+      backdrop-filter: blur(6px);
+    }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    h1 { font-size: 22px; margin: 0; letter-spacing: 0.5px; }
+    .date { color: var(--muted); font-size: 14px; }
+    .emoji {
+      font-size: clamp(36px, 10vw, 72px);
+      text-align: center; line-height: 1.2; margin: 24px 0 8px;
+    }
+    .hint { text-align: center; color: var(--muted); min-height: 24px; }
+    form { display: flex; gap: 10px; margin: 18px 0; }
+    input[type="text"] {
+      flex: 1; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(0,0,0,0.25); color: var(--text); font-size: 16px;
+    }
+    button {
+      padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.06); color: var(--text); font-weight: 600; cursor: pointer;
+    }
+    button.primary { background: linear-gradient(90deg, #22d3ee, #38bdf8); color: #0b1023; border: none; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .pill { font-size: 12px; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); }
+    .status { margin: 8px 0 0; min-height: 24px; font-weight: 700; text-align: center; }
+    .status.ok { color: var(--success); }
+    .status.no { color: var(--danger); }
+    .stats { margin-top: 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .stat { text-align: center; font-size: 12px; color: var(--muted); }
+    .stat strong { display: block; font-size: 18px; color: var(--text); }
+    .footer { margin-top: 16px; text-align: center; color: var(--muted); font-size: 12px; }
+    .divider { height: 1px; background: rgba(255,255,255,0.08); margin: 12px 0; }
+    .answer { text-align: center; font-size: 16px; color: var(--muted); }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <header>
+        <h1>Emoji Guess Daily</h1>
+        <div class="date" id="date"></div>
+      </header>
+      <div class="emoji" id="emoji" aria-label="emoji puzzle"></div>
+      <div class="hint" id="hint"></div>
+      <form id="form" autocomplete="off">
+        <input id="guess" type="text" placeholder="Your guess (movie, phrase, etc.)" aria-label="Your guess" />
+        <button class="primary" type="submit">Guess</button>
+      </form>
+      <div class="actions">
+        <button id="reveal">Reveal</button>
+        <button id="getHint">Hint</button>
+        <button id="share">Share</button>
+        <span class="pill" id="streakPill" title="Current streak">Streak: <span id="streak">0</span></span>
+        <span class="pill" title="Puzzles played">Played: <span id="plays">0</span></span>
+        <span class="pill" title="Win rate">Win%: <span id="winrate">0</span></span>
+      </div>
+      <div class="status" id="status"></div>
+      <div class="divider"></div>
+      <div class="answer" id="answer"></div>
+      <div class="stats" aria-label="lifetime stats">
+        <div class="stat"><strong id="best">0</strong>Best Streak</div>
+        <div class="stat"><strong id="wins">0</strong>Wins</div>
+        <div class="stat"><strong id="misses">0</strong>Misses</div>
+        <div class="stat"><strong id="hintsUsed">0</strong>Hints Used</div>
+      </div>
+      <div class="footer">Resets at 00:00 UTC • Press <span class="kbd">Enter</span> to submit</div>
+    </div>
+  </div>
+
+  <script>
+    // --- Data ---------------------------------------------------------------
+    // Start with a small set; you can expand this list freely. Answers are case-insensitive.
+    // Each item: { answer: "string", emojis: "string", hints: ["..."] }
+    const PUZZLES = [
+      { answer: "Jurassic Park", emojis: "🧪🧬🦖🌴🚙💥", hints: ["Book-turned-blockbuster", "Isla Nublar", "Chaos theory, anyone?"] },
+      { answer: "The Lion King", emojis: "🦁👑🌅🎶", hints: ["Animated", "Circle of Life", "Hakuna Matata"] },
+      { answer: "Breakfast at Tiffany's", emojis: "🍳☕️💍🏙️", hints: ["Classic film", "Audrey Hepburn", "New York"] },
+      { answer: "Back to the Future", emojis: "👟⚡️⏰🚗", hints: ["Time travel", "Great Scott!", "1985/1955"] },
+      { answer: "Finding Nemo", emojis: "🐠🔍🌊", hints: ["Animated", "Just keep swimming", "Clownfish"] },
+      { answer: "Titanic", emojis: "🚢🧊💔🎻", hints: ["Historical", "Unsinkable", "Star-crossed"] },
+      { answer: "The Matrix", emojis: "🕶️💊💚🖥️", hints: ["Sci‑fi", "Bullet time", "Simulation"] },
+      { answer: "Forrest Gump", emojis: "🏃‍♂️🍫🇺🇸", hints: ["Life is like...", "Run!", "Bench"] },
+      { answer: "Mean Girls", emojis: "👩‍🎤📓🎀", hints: ["On Wednesdays...", "High school", "You can't sit with us"] },
+      { answer: "Cinderella", emojis: "🧹👗🥿🕛🎃", hints: ["Fairy tale", "Glass slipper", "Ball"] },
+      { answer: "The Godfather", emojis: "🍊🕴️🍝", hints: ["Mafia", "Family business", "An offer you can't refuse"] },
+      { answer: "Avatar", emojis: "🪣➡️🫙 (jk) 🪐💙🌳", hints: ["Blue", "Pandora", "James Cameron"] },
+      { answer: "Up", emojis: "🎈🏠👴🏼", hints: ["Pixar", "Adventure", "Wilderness Explorer"] },
+      { answer: "Frozen", emojis: "❄️👸🧙‍♀️⛄", hints: ["Let it go", "Sisters", "Arendelle"] },
+      { answer: "Jaws", emojis: "🦈🚣‍♂️🏖️😱", hints: ["We're gonna need a bigger boat", "Amity Island", "Shark"] },
+    ];
+
+    // --- Utils --------------------------------------------------------------
+    function todayKeyUTC(d = new Date()) { return d.toISOString().slice(0,10); } // YYYY-MM-DD
+    function dailyIndex(listLen, d = new Date()) {
+      const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, day = d.getUTCDate();
+      const n = (y * 10000 + m * 100 + day) >>> 0; // yyyymmdd
+      // Knuth multiplicative hash (lightweight)
+      const hashed = Math.imul(n, 2654435761) >>> 0;
+      return hashed % listLen;
+    }
+    function norm(s) {
+      return s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "").trim();
+    }
+
+    const STORAGE_KEY = "egd-v1-stats";
+    function loadStats() {
+      const base = { plays: 0, wins: 0, misses: 0, streak: 0, best: 0, lastDate: "", hints: 0 };
+      try { return { ...base, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") }; } catch { return base; }
+    }
+    function saveStats(s) { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); }
+
+    // --- Game state ---------------------------------------------------------
+    const dateEl = document.getElementById("date");
+    const emojiEl = document.getElementById("emoji");
+    const hintEl = document.getElementById("hint");
+    const formEl = document.getElementById("form");
+    const guessEl = document.getElementById("guess");
+    const statusEl = document.getElementById("status");
+    const ansEl = document.getElementById("answer");
+
+    const shareBtn = document.getElementById("share");
+    const hintBtn = document.getElementById("getHint");
+    const revealBtn = document.getElementById("reveal");
+
+    const sPlays = document.getElementById("plays");
+    const sWins = document.getElementById("wins");
+    const sMisses = document.getElementById("misses");
+    const sStreak = document.getElementById("streak");
+    const sBest = document.getElementById("best");
+    const sHints = document.getElementById("hintsUsed");
+    const sWinrate = document.getElementById("winrate");
+
+    const today = new Date();
+    dateEl.textContent = today.toISOString().slice(0,10) + " (UTC)";
+
+    const idx = dailyIndex(PUZZLES.length, today);
+    const puzzle = PUZZLES[idx];
+
+    emojiEl.textContent = puzzle.emojis;
+
+    const stats = loadStats();
+    const todayKey = todayKeyUTC(today);
+    if (stats.lastDate !== todayKey) { stats.plays++; stats.lastDate = todayKey; saveStats(stats); }
+
+    let hintLevel = 0;
+
+    function renderStats() {
+      sPlays.textContent = stats.plays;
+      sWins.textContent = stats.wins;
+      sMisses.textContent = stats.misses;
+      sStreak.textContent = stats.streak;
+      sBest.textContent = stats.best;
+      sHints.textContent = stats.hints;
+      const wr = stats.plays ? Math.round((stats.wins / stats.plays) * 100) : 0;
+      sWinrate.textContent = wr;
+    }
+
+    function showHint() {
+      if (hintLevel < puzzle.hints.length) {
+        hintEl.textContent = "Hint: " + puzzle.hints[hintLevel++];
+        stats.hints++; saveStats(stats); renderStats();
+      } else {
+        hintEl.textContent = "No more hints for today.";
+      }
+    }
+
+    function endGame(win) {
+      if (ansEl.dataset.done === "1") return; // prevent double count
+      if (win) { stats.wins++; stats.streak++; stats.best = Math.max(stats.best, stats.streak); statusEl.className = "status ok"; statusEl.textContent = "Correct! 🎉"; }
+      else { stats.misses++; stats.streak = 0; statusEl.className = "status no"; statusEl.textContent = "Revealed. Try again tomorrow!"; }
+      saveStats(stats); renderStats();
+      ansEl.textContent = "Answer: " + puzzle.answer;
+      ansEl.dataset.done = "1";
+      revealBtn.disabled = true; hintBtn.disabled = true; guessEl.disabled = true;
+    }
+
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const g = norm(guessEl.value);
+      if (!g) return;
+      const ok = norm(puzzle.answer) === g;
+      if (ok) { endGame(true); }
+      else { statusEl.className = "status"; statusEl.textContent = "Nope, try another guess."; }
+      guessEl.select();
+    });
+
+    hintBtn.addEventListener("click", showHint);
+    revealBtn.addEventListener("click", () => endGame(false));
+
+    shareBtn.addEventListener("click", async () => {
+      const text = `Emoji Guess Daily — ${todayKey}\n${puzzle.emojis}\n` + (ansEl.dataset.done === "1" ? `Answer: ${puzzle.answer}` : `I haven't solved it yet!`);
+      try {
+        await navigator.clipboard.writeText(text);
+        statusEl.className = "status ok";
+        statusEl.textContent = "Copied result to clipboard ✂️";
+      } catch {
+        prompt("Copy your result:", text);
+      }
+    });
+
+    // Keyboard nicety: Enter focuses submit, Ctrl+Enter reveals
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "enter") {
+        revealBtn.click();
+      }
+    });
+
+    renderStats();
+  </script>
+</body>
+</html>
